@@ -20,6 +20,7 @@
 #include "bq27441.h"
 #include "DS3231M.h"
 #include "TCA8418.h"
+#include "PCAL6408A.h"
 
 
 
@@ -39,6 +40,7 @@ i2c_master_dev_handle_t BQ27441_bus_handler = NULL; //Fuel gauge
 BQ27441_ctx_t BQ27441_driver_dev; // Contexto del driver del fuel gauge
 i2c_master_dev_handle_t DS3231M_dev = NULL; //RTC
 i2c_master_dev_handle_t TCA8418_dev = NULL; //Controlador de teclado matricial
+i2c_master_dev_handle_t PCAL6408A_dev = NULL; // Expansor GPIO de 8 bits (0x20) 
 
 // Estructuras de configuracion
 bq25628_config_t charger_config;
@@ -116,6 +118,23 @@ void app_main(void){
         .enable_pullups      = true,    /* Activa pull-ups internos (~100 kOhm) en entradas */
     };
     ESP_ERROR_CHECK(tca8418_config(&keypad_cfg));
+
+
+    //Inicializar y configurar el expansor GPIO PCAL6408A (0x20)
+    ESP_ERROR_CHECK(pcal6408a_init(I2C1_Handler));
+    pcal6408a_config_t gpio_exp_cfg = {
+        .dir_mask            = 0x00,                            /* P0..P7 configurados como salidas (0 = Output) */
+        .initial_output      = (1U << RTU_EXP_PIN_DSP_RST),     /* DSP_RST en alto (inactivo); relés, buzzer y expansiones apagados (0) */
+        .open_drain_outputs  = false,                           /* Etapa de salida Push-Pull */
+        .polarity_inv_mask   = 0x00,                            /* Sin inversión de polaridad */
+        .input_latch_mask    = 0x00,                            /* Sin latch de entrada (todos son salidas) */
+        .pull_enable_mask    = 0x00,                            /* Resistencias internas desconectadas en modo salida */
+        .pull_up_select_mask = 0xFF,                            /* Valor por defecto (100 kOhm pull-up) */
+        .int_mask            = 0xFF,                            /* Todas las interrupciones enmascaradas */
+        .drive_strength      = PCAL6408A_DRIVE_0_50X,           /* 0.5x de corriente: suficiente para MOSFETs/LEDs y reduce ruido SSN */
+    };
+    ESP_ERROR_CHECK(pcal6408a_config(&gpio_exp_cfg));
+
 
     // Inicializar manejador de interrupciones y asignar GPIOs
     ESP_ERROR_CHECK(irq_manager_init());
