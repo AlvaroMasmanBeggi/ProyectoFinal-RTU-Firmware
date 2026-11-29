@@ -8,7 +8,7 @@ idf_component_register(
         "src/uart_console.c"
         "src/Drivers/BQ25628.c"
         "src/irq_manager.c"
-        "src/bq27441.c"
+        "src/Drivers/bq27441.c"
         "src/Drivers/DS3231M.c"
         "src/Drivers/TCA8418.c"
         "src/Drivers/PCAL6408A.c"
