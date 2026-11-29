@@ -11,6 +11,8 @@ idf_component_register(
         "src/bq27441.c"
         "src/Drivers/DS3231M.c"
         "src/Drivers/TCA8418.c"
+        "src/Drivers/TPL0401B.c"
+
     EMBED_TXTFILES
         "../certs/ota_server_ca.pem"
     INCLUDE_DIRS

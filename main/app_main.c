@@ -20,25 +20,21 @@
 #include "bq27441.h"
 #include "DS3231M.h"
 #include "TCA8418.h"
-
-
-
+#include "TPL0401B.h"
 
 static const char *TAG = "RTU_MAIN";
 
 
-/* =========================================================================
- * Declaración de Mutex / Semáforos compartidos
- * ========================================================================= */
-/* Protege el acceso concurrente al bus I2C1 entre distintas tareas FreeRTOS */
+//Declaración de Mutex / Semáforos
 SemaphoreHandle_t I2C1_Mutex = NULL;
 
 // Declaracion de dispositivos
-i2c_master_dev_handle_t BQ25628_dev = NULL; //Cargador de bateria
-i2c_master_dev_handle_t BQ27441_bus_handler = NULL; //Fuel gauge
-BQ27441_ctx_t BQ27441_driver_dev; // Contexto del driver del fuel gauge
-i2c_master_dev_handle_t DS3231M_dev = NULL; //RTC
-i2c_master_dev_handle_t TCA8418_dev = NULL; //Controlador de teclado matricial
+i2c_master_dev_handle_t BQ25628_dev = NULL;         // Cargador de bateria
+i2c_master_dev_handle_t BQ27441_bus_handler = NULL; // Fuel gauge
+BQ27441_ctx_t BQ27441_driver_dev;                   // Contexto del driver del fuel gauge
+i2c_master_dev_handle_t DS3231M_dev = NULL;         // RTC
+i2c_master_dev_handle_t TCA8418_dev = NULL;         // Controlador de teclado matricial
+i2c_master_dev_handle_t TPL0401_dev = NULL;         // Potenciometro digital
 
 // Estructuras de configuracion
 bq25628_config_t charger_config;
@@ -48,9 +44,8 @@ BQ27441_config_t fuel_gauge_config;
 battery_info_t battery_info;
 bq25628_adc_data_t charger_info;
 
-/* =========================================================================
- * Declaración y configuración del Bus Maestro I2C1 (bus interno de la RTU)
- * ========================================================================= */
+
+// Declaración y configuración del manejador maestro I2C1
 i2c_master_bus_handle_t I2C1_Handler;
 i2c_master_bus_config_t I2C1_bus_cfg = {
         .clk_source = I2C_CLK_SRC_DEFAULT,
@@ -77,7 +72,7 @@ void app_main(void){
     ESP_ERROR_CHECK(ds3231m_init(I2C1_Handler));
     ESP_ERROR_CHECK(tca8418_init(I2C1_Handler));
 
-   
+
     /*Configurar parámetros operativos del RTC DS3231M */
     ds3231m_config_t rtc_cfg = {
         .enable_osc_on_vbat = true,     /* Mantiene el reloj corriendo con la pila de respaldo en cortes */
