@@ -1,10 +1,10 @@
 #include "TPL0401B.h"
 
 /**
- * @brief Escribe uno o varios bytes en un registro específico del BQ27441.
+ * @brief Escribe uno o varios bytes en un registro específico.
  *
- * @param[in] dev_addr Dirección I2C del dispositivo (gestionada internamente por BQ27441_dev).
- * @param[in] reg_addr Dirección del registro interno del BQ27441 donde comenzará la escritura.
+ * @param[in] dev_addr Dirección I2C del dispositivo.
+ * @param[in] reg_addr Dirección del registro interno donde comenzará la escritura.
  * @param[in] data     Puntero al buffer con los datos a transmitir.
  * @param[in] len      Cantidad de bytes a escribir (rango válido: 1 a 63).
  *
@@ -34,10 +34,10 @@ static esp_err_t tpl0401_i2c_write(uint8_t reg_addr, const uint8_t *data, size_t
 
 
 /**
- * @brief Lee uno o varios bytes consecutivos a partir de un registro determinado del BQ27441.
+ * @brief Lee uno o varios bytes consecutivos a partir de un registro determinado.
  *
- * @param[in]  dev_addr Dirección I2C del dispositivo (gestionada internamente por BQ27441_dev).
- * @param[in]  reg_addr Dirección del registro inicial a leer en el BQ27441.
+ * @param[in]  dev_addr Dirección I2C del dispositivo.
+ * @param[in]  reg_addr Dirección del registro inicial a leer.
  * @param[out] data     Puntero al buffer donde se almacenarán los bytes leídos.
  * @param[in]  len      Cantidad de bytes a leer (debe ser mayor a 0).
  *
