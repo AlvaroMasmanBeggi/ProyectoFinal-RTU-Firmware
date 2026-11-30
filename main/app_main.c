@@ -4,11 +4,13 @@
 #include <freertos/task.h>
 #include <freertos/semphr.h>
 #include "driver/i2c_types.h"
+#include "driver/spi_common.h"
 #include "esp_log.h"
 #include "hal/gpio_types.h"
 
 /* Módulos de aplicación y sistema */
 #include "app_config.h"
+#include "hal/spi_types.h"
 #include "wifi_manager.h"
 #include "fota_service.h"
 #include "uart_console.h"
@@ -19,14 +21,15 @@
 #include "BQ25628.h"
 #include "bq27441.h"
 #include "DS3231M.h"
-#include "TCA8418.h"
+//#include "TCA8418.h"
 #include "TPL0401B.h"
+#include "MCP23S17T.h"
 
 static const char *TAG = "RTU_MAIN";
 
-
 //Declaración de Mutex / Semáforos
 SemaphoreHandle_t I2C1_Mutex = NULL;
+SemaphoreHandle_t SPI1_Mutex = NULL;
 
 // Declaracion de dispositivos
 i2c_master_dev_handle_t BQ25628_dev = NULL;         // Cargador de bateria
@@ -43,7 +46,7 @@ BQ27441_config_t fuel_gauge_config;
 // Estructuras de estado del sistema
 battery_info_t battery_info;
 bq25628_adc_data_t charger_info;
-
+lcd_config_t lcd_cfg;
 
 // Declaración y configuración del manejador maestro I2C1
 i2c_master_bus_handle_t I2C1_Handler;
@@ -56,22 +59,41 @@ i2c_master_bus_config_t I2C1_bus_cfg = {
         .flags.enable_internal_pullup = false,
     };
 
+// Declaración y configuración del manejador maestro SPI1
+spi_host_device_t SPI1_handler;
+spi_bus_config_t bus_cfg = {
+        .mosi_io_num     = SPI_MOSI,
+        .miso_io_num     = SPI_MISO,
+        .sclk_io_num     = SPI_CLK,
+        .quadwp_io_num   = -1,
+        .quadhd_io_num   = -1,
+        .max_transfer_sz = 4096,    // Tamaño de bloque requerido por fatfs/sdspi
+    };
+
 void app_main(void){
 	ESP_LOGI(TAG, "=== Iniciando RTU AgroConnect ===\n");
 
 	// Creacion de mutex/semaforos
 	I2C1_Mutex = xSemaphoreCreateMutex();
     configASSERT(I2C1_Mutex != NULL);   /* Detiene la ejecución si no hubo RAM para crear el Mutex */
+    SPI1_Mutex = xSemaphoreCreateMutex();
+    configASSERT(SPI1_Mutex != NULL);	/* Detiene la ejecución si no hubo RAM para crear el Mutex */
 
 	// Inicializar bus I2C1 maestro y periféricos asociados
     ESP_ERROR_CHECK(i2c_new_master_bus(&I2C1_bus_cfg, &I2C1_Handler));
 
-    //Registrar e inicializar los periféricos conectados a I2C1
     ESP_ERROR_CHECK(bq25628_init(I2C1_Handler, &charger_config));
     ESP_ERROR_CHECK(BQ27441_initialization (I2C1_Handler, &BQ27441_driver_dev, &fuel_gauge_config));
     ESP_ERROR_CHECK(ds3231m_init(I2C1_Handler));
-    ESP_ERROR_CHECK(tca8418_init(I2C1_Handler));
+    //ESP_ERROR_CHECK(tca8418_init(I2C1_Handler));
 
+    // Inicializar bus SPI1
+    ESP_ERROR_CHECK(spi_bus_initialize(SPI1_handler, &bus_cfg, SPI_DMA_CH_AUTO));	// SPI_DMA_CH_AUTO es obligatorio para la MicroSD y compatible con el display
+    gpio_set_pull_mode(SPI_MISO, GPIO_PULLUP_ONLY); // Mantiene MISO en nivel alto (0xFF) cuando la MicroSD está en reposo o ausente
+
+    lcd_cfg.spi_host  = SPI1_handler;
+    lcd_cfg.cs_io_num = SPI_DSP_CS;
+    ESP_ERROR_CHECK(lcd_init(&lcd_cfg));
 
     /*Configurar parámetros operativos del RTC DS3231M */
     ds3231m_config_t rtc_cfg = {
@@ -99,18 +121,19 @@ void app_main(void){
     }
 
     //Configurar matriz física de la RTU: 2 filas (ROW0..1) x 6 columnas (COL0..5)
-    tca8418_config_t keypad_cfg = {
-        .rows_mask           = 0x03,    /* 0b00000011 -> Habilita ROW0 y ROW1 en modo matriz */
-        .cols_mask           = 0x003F,  /* 0b0000111111 -> Habilita COL0 a COL5 en modo matriz */
-        .enable_key_int      = true,    /* Genera interrupción física BUT_INT al presionar/soltar */
-        .enable_gpi_int      = false,   /* No se usan interrupciones en pines auxiliares */
-        .enable_overflow_int = true,    /* Avisa si la FIFO de 10 teclas llega a desbordar */
-        .int_deassert_50us   = true,    /* Pulso de 50 us si quedan teclas pendientes (ideal flanco) */
-        .overflow_wrap       = true,    /* Si se llena la FIFO, conserva las 10 más recientes */
-        .enable_debounce     = true,    /* Activa filtro antirrebote por hardware */
-        .enable_pullups      = true,    /* Activa pull-ups internos (~100 kOhm) en entradas */
-    };
-    ESP_ERROR_CHECK(tca8418_config(&keypad_cfg));
+    //tca8418_config_t keypad_cfg = {
+    //    .rows_mask           = 0x03,    /* 0b00000011 -> Habilita ROW0 y ROW1 en modo matriz */
+    //    .cols_mask           = 0x003F,  /* 0b0000111111 -> Habilita COL0 a COL5 en modo matriz */
+    //    .enable_key_int      = true,    /* Genera interrupción física BUT_INT al presionar/soltar */
+    //    .enable_gpi_int      = false,   /* No se usan interrupciones en pines auxiliares */
+    //    .enable_overflow_int = true,    /* Avisa si la FIFO de 10 teclas llega a desbordar */
+    //    .int_deassert_50us   = true,    /* Pulso de 50 us si quedan teclas pendientes (ideal flanco) */
+    //    .overflow_wrap       = true,    /* Si se llena la FIFO, conserva las 10 más recientes */
+    //    .enable_debounce     = true,    /* Activa filtro antirrebote por hardware */
+    //    .enable_pullups      = true,    /* Activa pull-ups internos (~100 kOhm) en entradas */
+    //};
+
+    //ESP_ERROR_CHECK(tca8418_config(&keypad_cfg));
 
     // Inicializar manejador de interrupciones y asignar GPIOs
     ESP_ERROR_CHECK(irq_manager_init());

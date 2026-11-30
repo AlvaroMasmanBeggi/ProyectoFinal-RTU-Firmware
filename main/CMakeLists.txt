@@ -8,10 +8,11 @@ idf_component_register(
         "src/uart_console.c"
         "src/Drivers/BQ25628.c"
         "src/irq_manager.c"
-        "src/bq27441.c"
+        "src/Drivers/bq27441.c"
         "src/Drivers/DS3231M.c"
         "src/Drivers/TCA8418.c"
         "src/Drivers/TPL0401B.c"
+        "src/Drivers/MCP23S17T.c"
 
     EMBED_TXTFILES
         "../certs/ota_server_ca.pem"
@@ -31,4 +32,5 @@ idf_component_register(
         esp_driver_uart
         esp_driver_i2c
         esp_driver_gpio
+        esp_driver_spi
 )
