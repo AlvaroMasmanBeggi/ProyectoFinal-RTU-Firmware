@@ -13,6 +13,7 @@ idf_component_register(
         "src/Drivers/TCA8418.c"
         "src/Drivers/PCAL6408A.c"
         "src/Drivers/TPL0401B.c"
+        "src/Drivers/TCA9548A.c"
 
     EMBED_TXTFILES
         "../certs/ota_server_ca.pem"

@@ -21,16 +21,19 @@
 #include "DS3231M.h"
 #include "TCA8418.h"
 #include "PCAL6408A.h"
-
-
-
 #include "TPL0401B.h"
+#include "TCA9548A.h"
 
 static const char *TAG = "RTU_MAIN";
+
+/* 0 = DevKit suelta sin placa RTU (saltea I2C/drivers/IRQ).
+ * 1 = PCB final RTU con periféricos soldados. */
+#define RTU_HW_PERIPHERALS_ENABLE 0
 
 
 //Declaración de Mutex / Semáforos
 SemaphoreHandle_t I2C1_Mutex = NULL;
+SemaphoreHandle_t I2C2_Mutex = NULL;
 
 // Declaracion de dispositivos
 i2c_master_dev_handle_t BQ25628_dev = NULL;         // Cargador de bateria
@@ -40,6 +43,7 @@ i2c_master_dev_handle_t DS3231M_dev = NULL;         // RTC
 i2c_master_dev_handle_t TCA8418_dev = NULL;         // Controlador de teclado matricial
 i2c_master_dev_handle_t TPL0401_dev = NULL;         // Potenciometro digital
 i2c_master_dev_handle_t PCAL6408A_dev = NULL;       // Expansor GPIO de 8 bits (0x20)
+i2c_master_dev_handle_t TCA9548A_dev = NULL;        // Switch I2C de 8 canales (0x70)
 
 // Estructuras de configuracion
 bq25628_config_t charger_config;
@@ -61,12 +65,33 @@ i2c_master_bus_config_t I2C1_bus_cfg = {
         .flags.enable_internal_pullup = false,
     };
 
+
+// Declaración y configuración del manejador maestro I2C2 (expansión externa de la RTU)
+i2c_master_bus_handle_t I2C2_Handler;
+i2c_master_bus_config_t I2C2_bus_cfg = {
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .i2c_port = I2C2_MASTER_PORT,
+        .scl_io_num = I2C2_SCL_PIN,
+        .sda_io_num = I2C2_SDA_PIN,
+        .glitch_ignore_cnt = 7,
+        .flags.enable_internal_pullup = false, /* Confirmar pull-ups externos en I2C2_SCL/SDA */
+    };
+
+
 void app_main(void){
 	ESP_LOGI(TAG, "=== Iniciando RTU AgroConnect ===\n");
+
+
+    #if RTU_HW_PERIPHERALS_ENABLE
+
+
 
 	// Creacion de mutex/semaforos
 	I2C1_Mutex = xSemaphoreCreateMutex();
     configASSERT(I2C1_Mutex != NULL);   /* Detiene la ejecución si no hubo RAM para crear el Mutex */
+
+    I2C2_Mutex = xSemaphoreCreateMutex();
+    configASSERT(I2C2_Mutex != NULL);
 
 	// Inicializar bus I2C1 maestro y periféricos asociados
     ESP_ERROR_CHECK(i2c_new_master_bus(&I2C1_bus_cfg, &I2C1_Handler));
@@ -76,6 +101,12 @@ void app_main(void){
     ESP_ERROR_CHECK(BQ27441_initialization (I2C1_Handler, &BQ27441_driver_dev, &fuel_gauge_config));
     ESP_ERROR_CHECK(ds3231m_init(I2C1_Handler));
     ESP_ERROR_CHECK(tca8418_init(I2C1_Handler));
+
+    //Inicializar bus I2C2 y perifericos asociados
+    ESP_ERROR_CHECK(i2c_new_master_bus(&I2C2_bus_cfg, &I2C2_Handler));
+
+    //Registrar e inicializar los periféricos conectados a I2C2
+    ESP_ERROR_CHECK(tca9548a_init(I2C2_Handler));
 
 
     /*Configurar parámetros operativos del RTC DS3231M */
@@ -134,13 +165,28 @@ void app_main(void){
     ESP_ERROR_CHECK(pcal6408a_config(&gpio_exp_cfg));
 
 
+    // Inicializar y configurar el switch I2C TCA9548A (0x70) para multiplexar los periféricos externos
+    tca9548a_config_t mux_cfg = {
+        .initial_mask    = TCA9548A_CH_MASK_NONE, /* Todos los canales aislados al arrancar */
+        .verify_presence = false,                 /* Cambiar a false si EXP_ON arranca apagado */
+    };
+    ESP_ERROR_CHECK(tca9548a_config(&mux_cfg));
+
+
     // Inicializar manejador de interrupciones y asignar GPIOs
     ESP_ERROR_CHECK(irq_manager_init());
     ESP_ERROR_CHECK(irq_manager_register_gpio(CHARGER_INT_PIN, GPIO_INTR_NEGEDGE, GPIO_FLOATING, IRQ_SRC_CHARGER_INT));
     ESP_ERROR_CHECK(irq_manager_register_gpio(FUELG_INT_PIN, GPIO_INTR_NEGEDGE, GPIO_FLOATING, IRQ_SRC_FUEL_GAUGE_INT));
     ESP_ERROR_CHECK(irq_manager_register_gpio(TECLADO_INT_PIN, GPIO_INTR_NEGEDGE, GPIO_FLOATING, IRQ_SRC_BUTTON_INT));
 
-    ESP_LOGI(TAG, "=== BAIGORRIA/MASMAN ===\n");
+
+
+    #else
+    ESP_LOGW(TAG, "Modo DevKit sin placa RTU: I2C1, I2C2, drivers e IRQ omitidos.");
+    #endif
+
+
+    ESP_LOGI(TAG, "=== HOLA DESDE LA ESP32 S3 ===\n");
 
     // 1. Inicializar la memoria no volátil (NVS)
     ESP_ERROR_CHECK(app_config_init_nvs());
